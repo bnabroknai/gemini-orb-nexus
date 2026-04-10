@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Plus, Search, Wrench } from 'lucide-react';
 import { MiniApp } from '../types';
@@ -50,7 +50,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({ isOpen, onClose, onSelectA
     setTab('library');
   };
 
-  const filteredApps = Object.values(allApps).filter(app => 
+  const filteredApps = (Object.values(allApps) as MiniApp[]).filter(app =>
     app.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
     app.description.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -105,7 +105,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({ isOpen, onClose, onSelectA
                     />
                   </div>
                   <div className="grid gap-3">
-                    {filteredApps.map(app => (
+                    {(filteredApps as MiniApp[]).map(app => (
                       <button 
                         key={app.id}
                         onClick={() => onSelectApp(app.id)}

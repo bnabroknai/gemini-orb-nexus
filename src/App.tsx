@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AudioOrb } from './components/AudioOrb';
 import { MiniAppContainer } from './components/MiniAppContainer';
@@ -6,7 +6,7 @@ import { AppDrawer } from './components/AppDrawer';
 import { geminiService } from './services/gemini';
 import { HubState, MiniApp } from './types';
 import { MINI_APPS } from './miniApps';
-import { LayoutGrid, Mic2, Settings, Layers, Plus } from 'lucide-react';
+import { LayoutGrid, Settings, Layers, Plus } from 'lucide-react';
 
 export default function App() {
   const [state, setState] = useState<HubState>({
@@ -21,7 +21,9 @@ export default function App() {
   const [customApps, setCustomApps] = useState<Record<string, MiniApp>>({});
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
-  const ALL_APPS = { ...MINI_APPS, ...customApps };
+  const audioContextRef = useRef<AudioContext | null>(null);
+
+  const ALL_APPS = useMemo(() => ({ ...MINI_APPS, ...customApps }), [customApps]);
 
   const handleTaskSubmit = useCallback(async (task: string) => {
     setIsProcessing(true);
@@ -34,7 +36,7 @@ export default function App() {
     }
 
     // 1. Determine apps
-    const availableAppsList = Object.values(ALL_APPS).map(a => `- ${a.id}: ${a.title} - ${a.description}`).join('\n');
+    const availableAppsList = (Object.values(ALL_APPS) as MiniApp[]).map(a => `- ${a.id}: ${a.title} - ${a.description}`).join('\n');
     const appIds = await geminiService.determineApps(task, availableAppsList);
     
     // 2. Generate response speech
@@ -55,7 +57,16 @@ export default function App() {
     if (audioBase64) {
       const playAudio = async () => {
         try {
-          const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 });
+          if (!audioContextRef.current) {
+            audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 });
+          }
+
+          const audioContext = audioContextRef.current;
+
+          if (audioContext.state === 'suspended') {
+            await audioContext.resume();
+          }
+
           const binaryString = window.atob(audioBase64);
           const len = binaryString.length;
           const bytes = new Uint8Array(len);
@@ -67,8 +78,10 @@ export default function App() {
           for (let i = 0; i < int16Array.length; i++) {
             float32Array[i] = int16Array[i] / 32768.0;
           }
+
           const audioBuffer = audioContext.createBuffer(1, float32Array.length, 24000);
           audioBuffer.getChannelData(0).set(float32Array);
+
           const source = audioContext.createBufferSource();
           source.buffer = audioBuffer;
           source.connect(audioContext.destination);
@@ -81,6 +94,37 @@ export default function App() {
       setAudioBase64(null);
     }
   }, [audioBase64]);
+
+  // Cleanup audio context on unmount
+  useEffect(() => {
+    return () => {
+      if (audioContextRef.current) {
+        audioContextRef.current.close().catch(console.error);
+      }
+    };
+  }, []);
+
+  const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
+  const openDrawer = useCallback(() => setIsDrawerOpen(true), []);
+  const switchToOrbMode = useCallback(() => setState(s => ({ ...s, isOrbMode: true })), []);
+
+  const handleSelectApp = useCallback((appId: string) => {
+    setState(s => ({ ...s, activeApps: [...s.activeApps, appId], isOrbMode: false }));
+    setIsDrawerOpen(false);
+  }, []);
+
+  const handleCreateCustomApp = useCallback((app: MiniApp) => {
+    setCustomApps(prev => ({ ...prev, [app.id]: app }));
+    setState(s => ({ ...s, activeApps: [...s.activeApps, app.id], isOrbMode: false }));
+    setIsDrawerOpen(false);
+  }, []);
+
+  const removeActiveApp = useCallback((index: number) => {
+    setState(s => ({
+      ...s,
+      activeApps: s.activeApps.filter((_, i) => i !== index)
+    }));
+  }, []);
 
   return (
     <div className="h-screen w-screen relative overflow-hidden font-sans selection:bg-blue-500/30">
@@ -100,7 +144,7 @@ export default function App() {
             <AudioOrb 
               onTaskSubmit={handleTaskSubmit} 
               isProcessing={isProcessing} 
-              onOrbClick={() => setIsDrawerOpen(true)}
+              onOrbClick={openDrawer}
             />
           </motion.div>
         ) : (
@@ -115,7 +159,7 @@ export default function App() {
               <div className="flex items-center gap-4">
                 <motion.div 
                   layoutId="orb"
-                  onClick={() => setState(s => ({ ...s, isOrbMode: true }))}
+                  onClick={switchToOrbMode}
                   className="w-12 h-12 rounded-full glass-panel flex items-center justify-center cursor-pointer fiber-glow-blue hover:scale-110 transition-transform"
                 >
                   <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-blue-400 to-purple-400 animate-pulse" />
@@ -127,7 +171,7 @@ export default function App() {
               </div>
 
               <div className="flex items-center gap-3">
-                <button onClick={() => setIsDrawerOpen(true)} className="glass-button p-2.5 text-white/60 hover:text-blue-400" title="App Library">
+                <button onClick={openDrawer} className="glass-button p-2.5 text-white/60 hover:text-blue-400" title="App Library">
                   <LayoutGrid size={20} />
                 </button>
                 <button className="glass-button p-2.5 text-white/60 hover:text-purple-400">
@@ -151,12 +195,7 @@ export default function App() {
                       title={app.title}
                       icon={<app.icon size={18} />}
                       color={themeColor}
-                      onClose={() => {
-                        setState(s => ({
-                          ...s,
-                          activeApps: s.activeApps.filter((_, i) => i !== index)
-                        }));
-                      }}
+                      onClose={() => removeActiveApp(index)}
                     >
                       <app.component />
                     </MiniAppContainer>
@@ -166,7 +205,7 @@ export default function App() {
                 {/* Add More Slot */}
                 <button 
                   className="glass-panel border-dashed border-white/10 flex flex-col items-center justify-center hover:bg-white/5 transition-colors group h-full"
-                  onClick={() => setIsDrawerOpen(true)}
+                  onClick={openDrawer}
                 >
                   <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
                     <Plus className="text-white/20 group-hover:text-blue-400" />
@@ -202,17 +241,10 @@ export default function App() {
       {/* App Drawer */}
       <AppDrawer 
         isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
+        onClose={closeDrawer}
         allApps={ALL_APPS}
-        onSelectApp={(appId) => {
-          setState(s => ({ ...s, activeApps: [...s.activeApps, appId], isOrbMode: false }));
-          setIsDrawerOpen(false);
-        }}
-        onCreateCustomApp={(app) => {
-          setCustomApps(prev => ({ ...prev, [app.id]: app }));
-          setState(s => ({ ...s, activeApps: [...s.activeApps, app.id], isOrbMode: false }));
-          setIsDrawerOpen(false);
-        }}
+        onSelectApp={handleSelectApp}
+        onCreateCustomApp={handleCreateCustomApp}
       />
     </div>
   );

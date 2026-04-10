@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Mic, MicOff, Send, Sparkles } from 'lucide-react';
 
@@ -23,13 +23,18 @@ export const AudioOrb: React.FC<AudioOrbProps> = ({ onTaskSubmit, isProcessing, 
         recognition.interimResults = true;
 
         recognition.onresult = (event: any) => {
-          const fullTranscript = Array.from(event.results)
+          const newTranscript = Array.from(event.results)
             .map((result: any) => result[0].transcript)
             .join('');
-          setInput(fullTranscript);
+
+          setInput(prev => {
+            if (prev === newTranscript) return prev;
+            return newTranscript;
+          });
         };
 
         recognition.onerror = (event: any) => {
+          if (event.error === 'no-speech') return;
           console.error("Speech recognition error", event.error);
           setIsListening(false);
         };
@@ -41,9 +46,15 @@ export const AudioOrb: React.FC<AudioOrbProps> = ({ onTaskSubmit, isProcessing, 
         recognitionRef.current = recognition;
       }
     }
+
+    return () => {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+      }
+    };
   }, []);
 
-  const toggleListening = () => {
+  const toggleListening = useCallback(() => {
     if (!recognitionRef.current) {
       alert("Speech recognition is not supported in this browser.");
       return;
@@ -61,9 +72,9 @@ export const AudioOrb: React.FC<AudioOrbProps> = ({ onTaskSubmit, isProcessing, 
         console.error("Could not start speech recognition", e);
       }
     }
-  };
+  }, [isListening]);
 
-  const handleSubmit = (e?: React.FormEvent) => {
+  const handleSubmit = useCallback((e?: React.FormEvent) => {
     e?.preventDefault();
     if (input.trim()) {
       if (isListening) {
@@ -73,7 +84,7 @@ export const AudioOrb: React.FC<AudioOrbProps> = ({ onTaskSubmit, isProcessing, 
       onTaskSubmit(input);
       setInput('');
     }
-  };
+  }, [input, isListening, onTaskSubmit]);
 
   return (
     <div className="relative flex flex-col items-center justify-center h-full w-full">

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { motion } from 'motion/react';
 import { Maximize2, X, RotateCcw } from 'lucide-react';
 
@@ -10,7 +10,7 @@ interface MiniAppContainerProps {
   color?: string;
 }
 
-export const MiniAppContainer: React.FC<MiniAppContainerProps> = ({ 
+export const MiniAppContainer: React.FC<MiniAppContainerProps> = memo(({
   title, 
   icon, 
   onClose, 
@@ -67,4 +67,4 @@ export const MiniAppContainer: React.FC<MiniAppContainerProps> = ({
       </div>
     </motion.div>
   );
-};
+});
