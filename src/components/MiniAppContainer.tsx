@@ -10,7 +10,7 @@ interface MiniAppContainerProps {
   color?: string;
 }
 
-export const MiniAppContainer: React.FC<MiniAppContainerProps> = ({ 
+export const MiniAppContainer: React.FC<MiniAppContainerProps> = React.memo(({
   title, 
   icon, 
   onClose, 
@@ -67,4 +67,4 @@ export const MiniAppContainer: React.FC<MiniAppContainerProps> = ({
       </div>
     </motion.div>
   );
-};
+});

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Mic, MicOff, Send, Sparkles } from 'lucide-react';
 
@@ -24,7 +24,7 @@ export const AudioOrb: React.FC<AudioOrbProps> = ({ onTaskSubmit, isProcessing, 
 
         recognition.onresult = (event: any) => {
           const fullTranscript = Array.from(event.results)
-            .map((result: any) => result[0].transcript)
+            .map((result: any) => (result as any)[0].transcript)
             .join('');
           setInput(fullTranscript);
         };
@@ -43,7 +43,7 @@ export const AudioOrb: React.FC<AudioOrbProps> = ({ onTaskSubmit, isProcessing, 
     }
   }, []);
 
-  const toggleListening = () => {
+  const toggleListening = useCallback(() => {
     if (!recognitionRef.current) {
       alert("Speech recognition is not supported in this browser.");
       return;
@@ -61,19 +61,24 @@ export const AudioOrb: React.FC<AudioOrbProps> = ({ onTaskSubmit, isProcessing, 
         console.error("Could not start speech recognition", e);
       }
     }
-  };
+  }, [isListening]);
 
-  const handleSubmit = (e?: React.FormEvent) => {
+  const handleSubmit = useCallback((e?: React.FormEvent) => {
     e?.preventDefault();
-    if (input.trim()) {
+    const sanitizedInput = input.trim().slice(0, 1000);
+    if (sanitizedInput) {
       if (isListening) {
         recognitionRef.current?.stop();
         setIsListening(false);
       }
-      onTaskSubmit(input);
+      onTaskSubmit(sanitizedInput);
       setInput('');
     }
-  };
+  }, [input, isListening, onTaskSubmit]);
+
+  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setInput(e.target.value);
+  }, []);
 
   return (
     <div className="relative flex flex-col items-center justify-center h-full w-full">
@@ -117,9 +122,10 @@ export const AudioOrb: React.FC<AudioOrbProps> = ({ onTaskSubmit, isProcessing, 
             <input
               type="text"
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={handleInputChange}
               placeholder="What are we working on today?"
               className="w-full glass-panel px-6 py-4 pr-16 focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all text-lg placeholder:text-white/30"
+              maxLength={1000}
             />
             <div className="absolute right-2 top-1/2 -translate-y-1/2 flex gap-2">
               <button

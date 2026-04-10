@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Plus, Search, Wrench } from 'lucide-react';
 import { MiniApp } from '../types';
@@ -11,7 +11,7 @@ interface AppDrawerProps {
   allApps: Record<string, MiniApp>;
 }
 
-export const AppDrawer: React.FC<AppDrawerProps> = ({ isOpen, onClose, onSelectApp, onCreateCustomApp, allApps }) => {
+export const AppDrawer: React.FC<AppDrawerProps> = React.memo(({ isOpen, onClose, onSelectApp, onCreateCustomApp, allApps }) => {
   const [tab, setTab] = useState<'library' | 'create'>('library');
   const [searchQuery, setSearchQuery] = useState('');
   
@@ -19,16 +19,19 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({ isOpen, onClose, onSelectA
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = useCallback((e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim()) return;
+    const sanitizedTitle = newTitle.trim().slice(0, 50);
+    const sanitizedDesc = newDesc.trim().slice(0, 200);
     
-    const id = newTitle.toLowerCase().replace(/\s+/g, '-');
+    if (!sanitizedTitle) return;
+
+    const id = sanitizedTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     
     const newApp: MiniApp = {
       id,
-      title: newTitle,
-      description: newDesc || 'Custom user-created tool.',
+      title: sanitizedTitle,
+      description: sanitizedDesc || 'Custom user-created tool.',
       icon: Wrench,
       category: 'Misc',
       component: () => (
@@ -36,7 +39,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({ isOpen, onClose, onSelectA
           <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
             <Wrench className="animate-pulse" />
           </div>
-          <p className="text-sm font-light italic text-center">{newTitle} is ready.</p>
+          <p className="text-sm font-light italic text-center">{sanitizedTitle} is ready.</p>
           <button className="glass-button px-4 py-2 text-xs fiber-glow-blue text-blue-400">
             Execute Custom Logic
           </button>
@@ -48,12 +51,30 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({ isOpen, onClose, onSelectA
     setNewTitle('');
     setNewDesc('');
     setTab('library');
-  };
+  }, [newTitle, newDesc, onCreateCustomApp]);
 
-  const filteredApps = Object.values(allApps).filter(app => 
-    app.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    app.description.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredApps = useMemo(() => {
+    const query = searchQuery.toLowerCase();
+    return Object.values(allApps).filter((app: MiniApp) =>
+      app.title.toLowerCase().includes(query) ||
+      app.description.toLowerCase().includes(query)
+    );
+  }, [allApps, searchQuery]);
+
+  const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(e.target.value);
+  }, []);
+
+  const handleTitleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setNewTitle(e.target.value);
+  }, []);
+
+  const handleDescChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setNewDesc(e.target.value);
+  }, []);
+
+  const switchToLibrary = useCallback(() => setTab('library'), []);
+  const switchToCreate = useCallback(() => setTab('create'), []);
 
   return (
     <AnimatePresence>
@@ -78,13 +99,13 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({ isOpen, onClose, onSelectA
 
             <div className="flex border-b border-white/10">
               <button 
-                onClick={() => setTab('library')}
+                onClick={switchToLibrary}
                 className={`flex-1 py-3 text-sm font-medium transition-colors ${tab === 'library' ? 'text-blue-400 border-b-2 border-blue-400' : 'text-white/50 hover:text-white'}`}
               >
                 Library
               </button>
               <button 
-                onClick={() => setTab('create')}
+                onClick={switchToCreate}
                 className={`flex-1 py-3 text-sm font-medium transition-colors ${tab === 'create' ? 'text-blue-400 border-b-2 border-blue-400' : 'text-white/50 hover:text-white'}`}
               >
                 Create Tool
@@ -100,12 +121,12 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({ isOpen, onClose, onSelectA
                       type="text"
                       placeholder="Search tools..."
                       value={searchQuery}
-                      onChange={e => setSearchQuery(e.target.value)}
+                      onChange={handleSearchChange}
                       className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-white focus:outline-none focus:border-blue-500/50"
                     />
                   </div>
                   <div className="grid gap-3">
-                    {filteredApps.map(app => (
+                    {filteredApps.map((app: MiniApp) => (
                       <button 
                         key={app.id}
                         onClick={() => onSelectApp(app.id)}
@@ -130,7 +151,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({ isOpen, onClose, onSelectA
                       type="text"
                       required
                       value={newTitle}
-                      onChange={e => setNewTitle(e.target.value)}
+                      onChange={handleTitleChange}
                       placeholder="e.g. Data Scraper"
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-500/50"
                     />
@@ -140,7 +161,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({ isOpen, onClose, onSelectA
                     <textarea 
                       required
                       value={newDesc}
-                      onChange={e => setNewDesc(e.target.value)}
+                      onChange={handleDescChange}
                       placeholder="What does this tool do?"
                       rows={3}
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-500/50 resize-none"
@@ -161,4 +182,4 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({ isOpen, onClose, onSelectA
       )}
     </AnimatePresence>
   );
-};
+});
